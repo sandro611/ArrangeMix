@@ -414,12 +414,6 @@ void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
     auto& slot = mem->slaves[static_cast<size_t>(slotId)];
     if (slot.clipCaptureState.load() != 2) return;
 
-    int ppqPos = 0;
-    if (auto* ph = getPlayHead())
-        if (const auto pos = ph->getPosition())
-            if (const auto ppq = pos->getPpqPosition())
-                ppqPos = static_cast<int>(*ppq);
-
     for (const auto meta : midiMessages)
     {
         const auto msg = meta.getMessage();
@@ -430,7 +424,7 @@ void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
         ev.startBeat = static_cast<float>(std::max(0, meta.samplePosition)) / static_cast<float>(currentSampleRate) * 2.0f;
         ev.durationBeats = 0.5f;
         ev.note = static_cast<uint8_t>(juce::jlimit(0, 127, msg.getNoteNumber()));
-        ev.velocity = static_cast<uint8_t>(juce::jlimit(1, 127, msg.getVelocity()));
+        ev.velocity = static_cast<uint8_t>(juce::jlimit(1, 127, static_cast<int>(msg.getVelocity())));
         ev.channel = 1;
         ev.reserved = 0;
 
@@ -438,7 +432,6 @@ void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
     }
 
     slot.clipMidiCount.store(captureMidiWriteIndex);
-    juce::ignoreUnused(ppqPos);
 }
 
 void SlaveAudioProcessor::writeCaptureAudio(const juce::AudioBuffer<float>& buffer)
