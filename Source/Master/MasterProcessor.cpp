@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include "../ArrangeMixPlugin.h"
+#include "Common/SongComposer.h"
 
 MasterAudioProcessor::MasterAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -429,6 +430,37 @@ int MasterAudioProcessor::getMaxSectionSeen() const
 {
     const juce::ScopedLock sl(analysisLock);
     return maxSectionSeen;
+}
+
+void MasterAudioProcessor::armCaptureAllSlaves(int bars)
+{
+    auto* mem = bus.getMemory();
+    if (!mem) return;
+
+    mem->captureAllBars.store(juce::jlimit(1, 32, bars));
+    for (auto& s : mem->slaves)
+    {
+        if (s.active.load() == 1)
+        {
+            s.clipCaptureState.store(1); // Armed
+            s.clipMidiCount.store(0);
+            s.hasAudioClip.store(false);
+        }
+    }
+    mem->captureAllCommandSeq.fetch_add(1); // Slaves see the change and start recording
+}
+
+void MasterAudioProcessor::composeAndExport(arrangemix::ComposeTemplate tmpl)
+{
+    auto* mem = bus.getMemory();
+    if (!mem) return;
+
+    const auto genre = static_cast<arrangemix::Genre>(mem->selectedGenre.load());
+    arrangemix::SongComposer::composeWholeSong(bus, genre, tmpl);
+
+    lastExportDir = juce::File::getSpecialLocation(juce::File::userDesktopDirectory)
+                        .getChildFile("ArrangeMix_Export");
+    arrangemix::SongComposer::exportAllComposedClips(bus, lastExportDir);
 }
 
 juce::AudioProcessorEditor* MasterAudioProcessor::createEditor()
