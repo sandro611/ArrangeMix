@@ -235,7 +235,9 @@ void MasterAudioProcessor::runWholeSongAnalysis()
             if ((role == arrangemix::TrackRole::Vocals || role == arrangemix::TrackRole::LeadSynth)
                 && high < highMid - 7.5f)
             {
-                airTilt = (genre == Genre::Trance || genre == Genre::Pop || genre == Genre::House) ? 2.5f : 1.5f;
+                airTilt = (genre == arrangemix::Genre::Trance
+                           || genre == arrangemix::Genre::Pop
+                           || genre == arrangemix::Genre::House) ? 2.5f : 1.5f;
             }
 
             s.cmdGainTrimDb.store(gainTrim);
