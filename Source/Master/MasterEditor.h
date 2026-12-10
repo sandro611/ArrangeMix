@@ -3,7 +3,6 @@
 #include "MasterProcessor.h"
 #include "../ArrangeMixPlugin.h"
 
-
 class MasterAudioProcessorEditor : public juce::AudioProcessorEditor,
                                    private juce::Timer
 {
