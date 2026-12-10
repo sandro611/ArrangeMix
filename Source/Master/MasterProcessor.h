@@ -38,6 +38,10 @@ public:
     arrangemix::SharedMemoryBus& getBus() { return bus; }
 
     void runWholeSongAnalysis();
+
+    // Clip capture + compose (added)
+    void armCaptureAllSlaves(int bars);
+    void composeAndExport(arrangemix::ComposeTemplate tmpl);
     std::vector<arrangemix::SuggestionItem> getSuggestions() const;
     std::array<float, arrangemix::kMaxSections> getAggregatedTimeline() const;
     int getMaxSectionSeen() const;
@@ -56,6 +60,7 @@ private:
     std::vector<arrangemix::SuggestionItem> suggestions;
     std::array<float, arrangemix::kMaxSections> aggregatedTimeline {};
     int maxSectionSeen = -1;
+    juce::File lastExportDir;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MasterAudioProcessor)
 };
