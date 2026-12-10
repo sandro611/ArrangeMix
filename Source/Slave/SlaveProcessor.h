@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "Common/SharedMemoryBus.h"
 
 class SlaveAudioProcessor : public juce::AudioProcessor,
@@ -72,6 +73,26 @@ private:
     float smoothedNotesPerSec = 0.0f;
     float lastMidiPitchAvg = 60.0f;
     float lastMidiVelAvg = 0.0f;
+
+    // ---------------------------------------------------------------------
+    // Clip capture (added: writes the fields SongComposer reads off the bus)
+    // Armed by the Master bumping captureAllCommandSeq. While recording, the
+    // incoming MIDI is latched into the slot's clipMidi[] and the audio block
+    // is summed and streamed to the slot's clip WAV. When the armed bar count
+    // is reached the writer is closed and the slot is flagged Ready.
+    // ---------------------------------------------------------------------
+    void resetCaptureState();
+    void handleCaptureCommands();
+    void writeCaptureMidi(const juce::MidiBuffer& midiMessages);
+    void writeCaptureAudio(const juce::AudioBuffer<float>& buffer);
+
+    uint32_t lastCaptureSeqSeen = 0;
+    int captureBarCount = 4;
+    double captureBarsElapsed = 0.0;
+    double lastPlayheadPpq = -1.0;
+    int captureMidiWriteIndex = 0;
+    std::unique_ptr<juce::AudioFormatWriter> captureWriter;
+    juce::AudioBuffer<float> captureStagingBuffer;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SlaveAudioProcessor)
 };
