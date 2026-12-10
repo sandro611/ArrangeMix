@@ -1,7 +1,6 @@
 #include "SharedMemoryBus.h"
 #include <cstring>
-#include "../ArrangeMixPlugin.h"
-
+#include <new>
 
 namespace arrangemix
 {
@@ -9,9 +8,9 @@ namespace arrangemix
 SharedMemoryBus::SharedMemoryBus()
 {
     const auto busFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                             .getChildFile("ArrangeMix_SongBus_v2.bin");
+                             .getChildFile("ArrangeMix_SongBus_v3.bin");
 
-    juce::InterProcessLock initLock("ArrangeMix_SharedBus_InitLock");
+    juce::InterProcessLock initLock("ArrangeMix_SharedBus_InitLock_v3");
     const juce::InterProcessLock::ScopedLockType sl(initLock);
 
     const int64_t requiredSize = static_cast<int64_t>(sizeof(SharedSongMemory));
@@ -37,23 +36,11 @@ SharedMemoryBus::SharedMemoryBus()
         memory = reinterpret_cast<SharedSongMemory*>(mappedFile->getData());
         if (needZeroInit || memory->magic.load() != kBusMagic || memory->version.load() != kBusVersion)
         {
-            std::memset(memory, 0, sizeof(SharedSongMemory));
-            for (auto& s : memory->slaves)
-            {
-                s.rmsDb.store(-100.0f);
-                s.peakDb.store(-100.0f);
-                s.bandSubDb.store(-100.0f);
-                s.bandLowMidDb.store(-100.0f);
-                s.bandHighMidDb.store(-100.0f);
-                s.bandHighDb.store(-100.0f);
-                s.stereoCorrelation.store(1.0f);
-                s.midiAvgPitch.store(60.0f);
-                s.highestSectionSeen.store(-1);
-                s.cmdStereoWidthScale.store(1.0f);
-                s.cmdMasterCeilingDb.store(-1.0f);
-            }
+            new (memory) SharedSongMemory();
             memory->selectedGenre.store(static_cast<int>(Genre::Pop));
             memory->selectedPurpose.store(static_cast<int>(UsePurpose::Streaming));
+            memory->captureAllBars.store(4);
+            memory->composePlan.songBpm.store(120.0);
             memory->version.store(kBusVersion);
             memory->magic.store(kBusMagic);
         }
@@ -86,6 +73,10 @@ int SharedMemoryBus::claimSlaveSlot(const juce::String& initialName)
             s.stereoCorrelation.store(1.0f);
             s.hasSeenMidi.store(false);
             s.highestSectionSeen.store(-1);
+            s.clipCaptureState.store(0);
+            s.clipBars.store(4);
+            s.hasAudioClip.store(false);
+            s.clipMidiCount.store(0);
             for (int sec = 0; sec < kMaxSections; ++sec)
             {
                 s.sectionEnergy[static_cast<size_t>(sec)].store(0.0f);
@@ -117,15 +108,14 @@ void SharedMemoryBus::setSlaveTrackName(int slotId, const juce::String& name)
     auto& s = memory->slaves[static_cast<size_t>(slotId)];
     const auto utf8 = name.toUTF8();
     std::strncpy(s.trackName, utf8.getAddress(), sizeof(s.trackName) - 1);
-    s.trackName[sizeof(s.trackName) - 1] = '\0';
+    s.trackName[sizeof(s.trackName) - 1] = static_cast<char>(0);
     s.nameVersion.fetch_add(1);
 }
 
 juce::String SharedMemoryBus::getSlaveTrackName(int slotId) const
 {
     if (!memory || slotId < 0 || slotId >= kMaxSlaves) return {};
-    const auto& s = memory->slaves[static_cast<size_t>(slotId)];
-    return juce::String::fromUTF8(s.trackName);
+    return juce::String::fromUTF8(memory->slaves[static_cast<size_t>(slotId)].trackName);
 }
 
 void SharedMemoryBus::pruneStaleSlaves(int64_t timeoutMs)
@@ -156,6 +146,12 @@ void SharedMemoryBus::clearTimeline()
             s.sectionAvgPitch[static_cast<size_t>(sec)].store(0.0f);
         }
     }
+}
+
+juce::File SharedMemoryBus::getClipAudioTempFile(int slotId)
+{
+    return juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("ArrangeMix_Clip_Slot_" + juce::String(slotId) + ".wav");
 }
 
 } // namespace arrangemix
