@@ -1,7 +1,8 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "MasterProcessor.h"
-#include "../../ArrangeMixPlugin.h"
+#include "../ArrangeMixPlugin.h"
+
 
 class MasterAudioProcessorEditor : public juce::AudioProcessorEditor,
                                    private juce::Timer
