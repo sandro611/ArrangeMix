@@ -24,6 +24,9 @@ private:
     juce::ToggleButton liveAnalyzeBtn { "Live Analysis" };
     juce::TextButton analyzeBtn { "Analyze Song Now" };
     juce::TextButton clearTimelineBtn { "Reset Timeline" };
+    juce::TextButton captureBtn { "Capture Clips" };
+    juce::TextButton composeBtn { "Compose & Export" };
+    juce::ComboBox templateBox;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> genreAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> purposeAttach;

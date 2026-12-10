@@ -38,6 +38,24 @@ MasterAudioProcessorEditor::MasterAudioProcessorEditor(MasterAudioProcessor& p)
     };
     addAndMakeVisible(clearTimelineBtn);
 
+    captureBtn.onClick = [this] {
+        processor.armCaptureAllSlaves(4);
+        repaint();
+    };
+    addAndMakeVisible(captureBtn);
+
+    templateBox.addItemList({ "Quick Sketch (32 bars)", "Standard Song (64 bars)",
+                              "Club Extended (96 bars)" }, 1);
+    templateBox.setSelectedId(2, juce::dontSendNotification);
+    addAndMakeVisible(templateBox);
+
+    composeBtn.onClick = [this] {
+        const int sel = juce::jlimit(0, 2, templateBox.getSelectedId() - 1);
+        processor.composeAndExport(static_cast<arrangemix::ComposeTemplate>(sel));
+        repaint();
+    };
+    addAndMakeVisible(composeBtn);
+
     startTimerHz(10);
 }
 
@@ -57,6 +75,13 @@ void MasterAudioProcessorEditor::resized()
     auto secondRow = area.removeFromTop(30);
     autoCorrectBtn.setBounds(secondRow.removeFromLeft(210));
     liveAnalyzeBtn.setBounds(secondRow.removeFromLeft(150));
+
+    auto thirdRow = area.removeFromTop(30);
+    captureBtn.setBounds(thirdRow.removeFromLeft(140));
+    thirdRow.removeFromLeft(8);
+    templateBox.setBounds(thirdRow.removeFromLeft(180));
+    thirdRow.removeFromLeft(8);
+    composeBtn.setBounds(thirdRow.removeFromLeft(160));
 }
 
 void MasterAudioProcessorEditor::paint(juce::Graphics& g)
@@ -64,7 +89,7 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
     g.fillAll(juce::Colour(0xff11141c));
 
     auto area = getLocalBounds().reduced(14);
-    area.removeFromTop(70);
+    area.removeFromTop(104);
 
     auto leftCol = area.removeFromLeft(365);
     area.removeFromLeft(12);
@@ -101,6 +126,7 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
             if (s.hasSeenMidi.load()) title += " [MIDI]";
             if (mode == arrangemix::SlaveMode::MidiTapPreFX) title += " (Pre-FX Tap)";
             if (mode == arrangemix::SlaveMode::MasterBusOutput) title += " (MASTER OUT)";
+            if (s.clipCaptureState.load() == 3) title += " [CLIP]";
 
             g.setColour(juce::Colours::white);
             g.setFont(13.0f);
@@ -135,7 +161,7 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
     const auto timeline = processor.getAggregatedTimeline();
     const int maxSec = std::max(7, processor.getMaxSectionSeen());
     float peakE = 0.001f;
-    for (int s = 0; s <= maxSec; ++s)
+    for (int s = 0; s <= maxSec && s < arrangemix::kMaxSections; ++s)
         peakE = std::max(peakE, timeline[static_cast<size_t>(s)]);
 
     const int numDraw = std::min(32, maxSec + 1);
@@ -144,7 +170,7 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
     {
         const float norm = juce::jlimit(0.05f, 1.0f, timeline[static_cast<size_t>(s)] / peakE);
         const float h = barsArea.getHeight() * norm;
-        juce::Rectangle<float> r(barsArea.getX() + s * barW + 2.0f,
+        juce::Rectangle<float> r(barsArea.getX() + static_cast<float>(s) * barW + 2.0f,
                                  barsArea.getBottom() - h,
                                  std::max(4.0f, barW - 4.0f), h);
         g.setColour(juce::Colour(0xff4da6ff));
