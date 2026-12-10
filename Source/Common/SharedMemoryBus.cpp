@@ -1,6 +1,6 @@
 #include "SharedMemoryBus.h"
 #include <cstring>
-#include "../../ArrangeMixPlugin.h"
+#include "../ArrangeMixPlugin.h"
 
 namespace arrangemix
 {
