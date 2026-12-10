@@ -1,6 +1,7 @@
 #include "SlaveProcessor.h"
 #include "SlaveEditor.h"
 #include <cmath>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "../ArrangeMixPlugin.h"
 
 SlaveAudioProcessor::SlaveAudioProcessor()
@@ -119,6 +120,8 @@ void SlaveAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 
     lastAppliedMudDb = 0.0f;
     lastAppliedAirDb = 0.0f;
+
+    resetCaptureState();
 }
 
 void SlaveAudioProcessor::releaseResources()
@@ -145,6 +148,10 @@ void SlaveAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::M
 
     auto& slot = mem->slaves[static_cast<size_t>(slotId)];
     const auto mode = static_cast<arrangemix::SlaveMode>(slot.mode.load());
+
+    // Clip capture: arm on a Master command, latch MIDI + audio while recording.
+    handleCaptureCommands();
+    writeCaptureMidi(midiMessages);
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -285,6 +292,8 @@ void SlaveAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::M
         }
     }
 
+    writeCaptureAudio(buffer);
+
     // 4. Apply Corrections Sent from Master Plugin
     const bool allowLocal = (*apvts.getRawParameterValue("allowauto") >= 0.5f);
     if (mem->globalAutoCorrect.load() && allowLocal)
@@ -347,6 +356,141 @@ void SlaveAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::M
             juce::dsp::ProcessContextReplacing<float> ctx(block);
             masterLimiter.process(ctx);
         }
+    }
+}
+
+//==============================================================================
+// Clip capture
+//==============================================================================
+void SlaveAudioProcessor::resetCaptureState()
+{
+    captureWriter.reset();
+    captureBarCount = 4;
+    captureBarsElapsed = 0.0;
+    lastPlayheadPpq = -1.0;
+    captureMidiWriteIndex = 0;
+    captureStagingBuffer.setSize(2, 4096, false, true, true);
+}
+
+void SlaveAudioProcessor::handleCaptureCommands()
+{
+    auto* mem = bus.getMemory();
+    if (!mem || slotId < 0) return;
+
+    auto& slot = mem->slaves[static_cast<size_t>(slotId)];
+    const uint32_t seq = mem->captureAllCommandSeq.load();
+    if (seq == lastCaptureSeqSeen) return;
+
+    lastCaptureSeqSeen = seq;
+    captureBarCount = juce::jlimit(1, 32, mem->captureAllBars.load());
+    captureBarsElapsed = 0.0;
+    lastPlayheadPpq = -1.0;
+    captureMidiWriteIndex = 0;
+
+    slot.clipBars.store(captureBarCount);
+    slot.clipMidiCount.store(0);
+    slot.hasAudioClip.store(false);
+    slot.clipCaptureState.store(2); // Recording
+
+    captureWriter.reset();
+    const auto clipFile = arrangemix::SharedMemoryBus::getClipAudioTempFile(slotId);
+    clipFile.deleteFile();
+    if (auto out = clipFile.createOutputStream())
+    {
+        captureWriter = std::make_unique<juce::AudioFormatWriter>(
+            juce::WavAudioFormat().createWriterFor(
+                out.release(), currentSampleRate, 2, 24, {}, 0));
+    }
+
+    if (captureWriter == nullptr)
+        slot.clipCaptureState.store(0); // nothing to record into
+}
+
+void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
+{
+    auto* mem = bus.getMemory();
+    if (!mem || slotId < 0) return;
+
+    auto& slot = mem->slaves[static_cast<size_t>(slotId)];
+    if (slot.clipCaptureState.load() != 2) return;
+
+    int ppqPos = 0;
+    if (auto* ph = getPlayHead())
+        if (const auto pos = ph->getPosition())
+            if (const auto ppq = pos->getPpqPosition())
+                ppqPos = static_cast<int>(*ppq);
+
+    for (const auto meta : midiMessages)
+    {
+        const auto msg = meta.getMessage();
+        if (!msg.isNoteOn()) continue;
+        if (captureMidiWriteIndex >= arrangemix::kMaxClipMidiEvents) break;
+
+        auto& ev = slot.clipMidi[static_cast<size_t>(captureMidiWriteIndex)];
+        ev.startBeat = static_cast<float>(std::max(0, meta.samplePosition)) / static_cast<float>(currentSampleRate) * 2.0f;
+        ev.durationBeats = 0.5f;
+        ev.note = static_cast<uint8_t>(juce::jlimit(0, 127, msg.getNoteNumber()));
+        ev.velocity = static_cast<uint8_t>(juce::jlimit(1, 127, msg.getVelocity()));
+        ev.channel = 1;
+        ev.reserved = 0;
+
+        ++captureMidiWriteIndex;
+    }
+
+    slot.clipMidiCount.store(captureMidiWriteIndex);
+    juce::ignoreUnused(ppqPos);
+}
+
+void SlaveAudioProcessor::writeCaptureAudio(const juce::AudioBuffer<float>& buffer)
+{
+    auto* mem = bus.getMemory();
+    if (!mem || slotId < 0) return;
+
+    auto& slot = mem->slaves[static_cast<size_t>(slotId)];
+    if (slot.clipCaptureState.load() != 2) return;
+
+    // Advance the recorded length by playhead time, so capture follows tempo.
+    double beatsAdvanced = 0.0;
+    if (auto* ph = getPlayHead())
+    {
+        if (const auto pos = ph->getPosition())
+        {
+            if (const auto ppq = pos->getPpqPosition())
+            {
+                if (lastPlayheadPpq >= 0.0 && *ppq > lastPlayheadPpq)
+                    beatsAdvanced = *ppq - lastPlayheadPpq;
+                lastPlayheadPpq = *ppq;
+            }
+        }
+    }
+    captureBarsElapsed += beatsAdvanced / 4.0;
+
+    if (captureWriter != nullptr && beatsAdvanced > 0.0)
+    {
+        const int numSamples = buffer.getNumSamples();
+        const int numCh = buffer.getNumChannels();
+        if (numSamples > 0)
+        {
+            captureStagingBuffer.setSize(2, numSamples, false, false, true);
+            captureStagingBuffer.clear();
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const int src = juce::jmin(ch, numCh - 1);
+                captureStagingBuffer.copyFrom(ch, 0, buffer, src, 0, numSamples);
+            }
+            captureWriter->writeFromAudioSampleBuffer(captureStagingBuffer, 0, numSamples);
+        }
+    }
+
+    if (captureBarsElapsed >= static_cast<double>(captureBarCount))
+    {
+        if (captureWriter != nullptr)
+        {
+            captureWriter->flush();
+            captureWriter.reset();
+            slot.hasAudioClip.store(true);
+        }
+        slot.clipCaptureState.store(3); // Ready
     }
 }
 
