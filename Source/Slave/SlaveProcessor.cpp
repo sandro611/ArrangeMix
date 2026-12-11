@@ -397,8 +397,14 @@ void SlaveAudioProcessor::handleCaptureCommands()
     clipFile.deleteFile();
     if (auto out = clipFile.createOutputStream())
     {
-        captureWriter = juce::WavAudioFormat().createWriterFor(
-            out.release(), currentSampleRate, 2, 24, {}, 0);
+        // createWriterFor takes ownership of the stream only on success, so
+        // hand it the raw pointer and release ours once a writer exists.
+        if (auto* w = juce::WavAudioFormat().createWriterFor(
+                out.get(), currentSampleRate, 2, 24, {}, 0))
+        {
+            out.release();
+            captureWriter = std::unique_ptr<juce::AudioFormatWriter>(w);
+        }
     }
 
     if (captureWriter == nullptr)
