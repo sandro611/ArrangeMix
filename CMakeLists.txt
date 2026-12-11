@@ -1,14 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ArrangeMix VERSION 1.0.0 LANGUAGES CXX)
+project(PlasticGen VERSION 1.0.0 LANGUAGES CXX)
 
-# CI passes -DARRANGEMIX_COPY_PLUGIN=OFF to keep build trees relocatable.
-option(ARRANGEMIX_COPY_PLUGIN "Install built plugins into the user plugin folders after building" OFF)
+option(PLASTICGEN_COPY_PLUGIN "Install built plugins into the user plugin folders after building" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Point this at a JUCE checkout (git submodule, CI clone, or -DJUCE_PATH=/path/to/JUCE)
 if(NOT DEFINED JUCE_PATH)
     set(JUCE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/JUCE")
 endif()
@@ -22,17 +20,14 @@ endif()
 
 add_subdirectory(${JUCE_PATH} JUCE)
 
-#==============================================================================
-# Shared code: the lock-free shared-memory song bus + the song composer
-#==============================================================================
-add_library(ArrangeMixCommon STATIC
+add_library(PlasticGenCommon STATIC
     Source/Common/SharedMemoryBus.cpp
     Source/Common/SongComposer.cpp
 )
 
-target_include_directories(ArrangeMixCommon PUBLIC Source)
+target_include_directories(PlasticGenCommon PUBLIC Source)
 
-target_link_libraries(ArrangeMixCommon
+target_link_libraries(PlasticGenCommon
     PUBLIC
         juce::juce_audio_processors
         juce::juce_audio_utils
@@ -44,34 +39,31 @@ target_link_libraries(ArrangeMixCommon
         juce::juce_recommended_warning_flags
 )
 
-#==============================================================================
-# ArrangeMix Master - sits on an empty channel, analyses every connected Slave
-#==============================================================================
-juce_add_plugin(ArrangeMixMaster
-    COMPANY_NAME              "ArrangeMix"
+juce_add_plugin(PlasticGenMaster
+    COMPANY_NAME              "PlasticGen"
     PLUGIN_MANUFACTURER_CODE  ARMX
     PLUGIN_CODE               ARx1
-    PLUGIN_NAME               "ArrangeMix Master"
-    PRODUCT_NAME              "ArrangeMix Master"
-    BUNDLE_ID                 "com.arrangemix.master"
+    PLUGIN_NAME               "PlasticGen Master"
+    PRODUCT_NAME              "PlasticGen Master"
+    BUNDLE_ID                 "com.plasticgen.master"
     FORMATS                   VST3
     IS_SYNTH                  FALSE
     NEEDS_MIDI_INPUT          TRUE
     NEEDS_MIDI_OUTPUT         TRUE
     IS_MIDI_EFFECT            FALSE
-    COPY_PLUGIN_AFTER_BUILD   ${ARRANGEMIX_COPY_PLUGIN}
+    COPY_PLUGIN_AFTER_BUILD   ${PLASTICGEN_COPY_PLUGIN}
 )
 
-target_sources(ArrangeMixMaster PRIVATE
+target_sources(PlasticGenMaster PRIVATE
     Source/Master/MasterProcessor.cpp
     Source/Master/MasterEditor.cpp
 )
 
-target_include_directories(ArrangeMixMaster PRIVATE Source)
+target_include_directories(PlasticGenMaster PRIVATE Source)
 
-target_link_libraries(ArrangeMixMaster
+target_link_libraries(PlasticGenMaster
     PRIVATE
-        ArrangeMixCommon
+        PlasticGenCommon
         juce::juce_audio_utils
         juce::juce_audio_formats
         juce::juce_dsp
@@ -81,36 +73,33 @@ target_link_libraries(ArrangeMixMaster
         juce::juce_recommended_warning_flags
 )
 
-juce_generate_juce_header(ArrangeMixMaster)
+juce_generate_juce_header(PlasticGenMaster)
 
-#==============================================================================
-# ArrangeMix Slave - one instance per song channel (audio, MIDI or master bus)
-#==============================================================================
-juce_add_plugin(ArrangeMixSlave
-    COMPANY_NAME              "ArrangeMix"
+juce_add_plugin(PlasticGenSlave
+    COMPANY_NAME              "PlasticGen"
     PLUGIN_MANUFACTURER_CODE  ARMX
     PLUGIN_CODE               ARs1
-    PLUGIN_NAME               "ArrangeMix Slave"
-    PRODUCT_NAME              "ArrangeMix Slave"
-    BUNDLE_ID                 "com.arrangemix.slave"
+    PLUGIN_NAME               "PlasticGen Slave"
+    PRODUCT_NAME              "PlasticGen Slave"
+    BUNDLE_ID                 "com.plasticgen.slave"
     FORMATS                   VST3
     IS_SYNTH                  FALSE
     NEEDS_MIDI_INPUT          TRUE
     NEEDS_MIDI_OUTPUT         TRUE
     IS_MIDI_EFFECT            FALSE
-    COPY_PLUGIN_AFTER_BUILD   ${ARRANGEMIX_COPY_PLUGIN}
+    COPY_PLUGIN_AFTER_BUILD   ${PLASTICGEN_COPY_PLUGIN}
 )
 
-target_sources(ArrangeMixSlave PRIVATE
+target_sources(PlasticGenSlave PRIVATE
     Source/Slave/SlaveProcessor.cpp
     Source/Slave/SlaveEditor.cpp
 )
 
-target_include_directories(ArrangeMixSlave PRIVATE Source)
+target_include_directories(PlasticGenSlave PRIVATE Source)
 
-target_link_libraries(ArrangeMixSlave
+target_link_libraries(PlasticGenSlave
     PRIVATE
-        ArrangeMixCommon
+        PlasticGenCommon
         juce::juce_audio_utils
         juce::juce_audio_formats
         juce::juce_dsp
@@ -120,4 +109,4 @@ target_link_libraries(ArrangeMixSlave
         juce::juce_recommended_warning_flags
 )
 
-juce_generate_juce_header(ArrangeMixSlave)
+juce_generate_juce_header(PlasticGenSlave)
