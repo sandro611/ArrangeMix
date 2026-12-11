@@ -92,6 +92,7 @@ private:
     double lastPlayheadPpq = -1.0;
     double captureStartPpq = -1.0;   // playhead where the take began
     double captureStoppedBars = 0.0; // length accrued while the transport is halted
+    int captureBlockSamples = 0;      // size of the block being processed
     int captureMidiWriteIndex = 0;
     std::unique_ptr<juce::AudioFormatWriter> captureWriter;
     juce::AudioBuffer<float> captureStagingBuffer;

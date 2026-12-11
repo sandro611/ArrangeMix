@@ -1,12 +1,12 @@
 #pragma once
 
-// Shared build header: the bus and model headers live under Source/.
+// Standalone build: the shared bus and model headers live under Source/.
 #include "Common/SharedMemoryBus.h"
 #include "Common/MixModels.h"
 
 // --- Plugin identity -----------------------------------------------------
-// Used when this target is built with JUCE's plugin wrapper, so the sources
-// do not depend on the generated JucePlugin_Name macro.
+// Only used when this target is built with JUCE's plugin wrapper
+// (JucePlugin_Build_Standalone == 0). Nothing else in the code needs changing.
 namespace arrangemix
 {
     constexpr auto kMasterPluginName    = "PlasticGen Master";

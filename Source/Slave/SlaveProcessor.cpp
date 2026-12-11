@@ -150,6 +150,7 @@ void SlaveAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::M
     const auto mode = static_cast<arrangemix::SlaveMode>(slot.mode.load());
 
     // Clip capture: arm on a Master command, latch MIDI + audio while recording.
+    captureBlockSamples = buffer.getNumSamples();
     handleCaptureCommands();
     writeCaptureMidi(midiMessages);
 
@@ -439,8 +440,13 @@ void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
         captureStartPpq = (ppqNow >= 0.0) ? ppqNow : 0.0;
     if (ppqNow < 0.0) return;
 
-    const double beatsPerSample = juce::jmax(1.0, bpm) / 60.0 / juce::jmax(1.0, currentSampleRate);
-    const double blockStartBeat = ppqNow - captureStartPpq;
+    const double beatsPerSample = bpm / 60.0 / juce::jmax(1.0, currentSampleRate);
+
+    // getPosition() reports the playhead at the END of this block. Step back by
+    // the block's own length so an offset inside it is measured from the start,
+    // otherwise every captured note lands about one block late.
+    const double blockStartBeat = ppqNow
+                                  - static_cast<double>(captureBlockSamples) * beatsPerSample;
 
     for (const auto meta : midiMessages)
     {
@@ -451,7 +457,7 @@ void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
         const double withinBlock = static_cast<double>(juce::jmax(0, meta.samplePosition)) * beatsPerSample;
 
         auto& ev = slot.clipMidi[static_cast<size_t>(captureMidiWriteIndex)];
-        ev.startBeat = static_cast<float>(juce::jmax(0.0, blockStartBeat + withinBlock));
+        ev.startBeat = static_cast<float>(juce::jmax(0.0, (blockStartBeat - captureStartPpq) + withinBlock));
         ev.durationBeats = 0.5f;
         ev.note = static_cast<uint8_t>(juce::jlimit(0, 127, msg.getNoteNumber()));
         ev.velocity = static_cast<uint8_t>(juce::jlimit(1, 127, static_cast<int>(msg.getVelocity())));
@@ -501,7 +507,10 @@ void SlaveAudioProcessor::writeCaptureAudio(const juce::AudioBuffer<float>& buff
         }
     }
 
-    if (!transportRunning && beatsAdvanced <= 0.0 && numSamples > 0)
+    // Same end-of-block caveat as the MIDI path: when the transport is running,
+    // the playhead delta already covers this block. When it is halted, use the
+    // block's own duration so the take still advances.
+    if (!transportRunning && numSamples > 0)
         beatsAdvanced = static_cast<double>(numSamples) / juce::jmax(1.0, currentSampleRate)
                         * (bpm / 60.0);
 
