@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "Common/SharedMemoryBus.h"
+#include "../PlasticGenPlugin.h"
 
 class SlaveAudioProcessor : public juce::AudioProcessor,
                             private juce::AudioProcessorValueTreeState::Listener,
@@ -90,6 +91,7 @@ private:
     int captureBarCount = 4;
     double captureBarsElapsed = 0.0;
     double lastPlayheadPpq = -1.0;
+    double captureStartPpq = -1.0;   // playhead where the take began
     int captureMidiWriteIndex = 0;
     std::unique_ptr<juce::AudioFormatWriter> captureWriter;
     juce::AudioBuffer<float> captureStagingBuffer;

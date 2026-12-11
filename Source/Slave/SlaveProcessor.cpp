@@ -2,7 +2,7 @@
 #include "SlaveEditor.h"
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
-#include "../ArrangeMixPlugin.h"
+#include "../PlasticGenPlugin.h"
 
 SlaveAudioProcessor::SlaveAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -368,6 +368,7 @@ void SlaveAudioProcessor::resetCaptureState()
     captureBarCount = 4;
     captureBarsElapsed = 0.0;
     lastPlayheadPpq = -1.0;
+    captureStartPpq = -1.0;
     captureMidiWriteIndex = 0;
     captureStagingBuffer.setSize(2, 4096, false, true, true);
 }
@@ -385,6 +386,7 @@ void SlaveAudioProcessor::handleCaptureCommands()
     captureBarCount = juce::jlimit(1, 32, mem->captureAllBars.load());
     captureBarsElapsed = 0.0;
     lastPlayheadPpq = -1.0;
+    captureStartPpq = -1.0;
     captureMidiWriteIndex = 0;
 
     slot.clipBars.store(captureBarCount);
@@ -419,14 +421,35 @@ void SlaveAudioProcessor::writeCaptureMidi(const juce::MidiBuffer& midiMessages)
     auto& slot = mem->slaves[static_cast<size_t>(slotId)];
     if (slot.clipCaptureState.load() != 2) return;
 
+    // One clock for everything: playhead PPQ. Tempo comes from the playhead so
+    // a sample offset inside the block converts to the right number of beats.
+    double ppqNow = -1.0, bpm = 120.0;
+    if (auto* ph = getPlayHead())
+    {
+        if (const auto pos = ph->getPosition())
+        {
+            if (const auto ppq = pos->getPpqPosition()) ppqNow = *ppq;
+            if (const auto b = pos->getBpm())           bpm = *b;
+        }
+    }
+
+    if (captureStartPpq < 0.0)
+        captureStartPpq = (ppqNow >= 0.0) ? ppqNow : 0.0;
+    if (ppqNow < 0.0) return;
+
+    const double beatsPerSample = juce::jmax(1.0, bpm) / 60.0 / juce::jmax(1.0, currentSampleRate);
+    const double blockStartBeat = ppqNow - captureStartPpq;
+
     for (const auto meta : midiMessages)
     {
         const auto msg = meta.getMessage();
         if (!msg.isNoteOn()) continue;
         if (captureMidiWriteIndex >= arrangemix::kMaxClipMidiEvents) break;
 
+        const double withinBlock = static_cast<double>(juce::jmax(0, meta.samplePosition)) * beatsPerSample;
+
         auto& ev = slot.clipMidi[static_cast<size_t>(captureMidiWriteIndex)];
-        ev.startBeat = static_cast<float>(std::max(0, meta.samplePosition)) / static_cast<float>(currentSampleRate) * 2.0f;
+        ev.startBeat = static_cast<float>(juce::jmax(0.0, blockStartBeat + withinBlock));
         ev.durationBeats = 0.5f;
         ev.note = static_cast<uint8_t>(juce::jlimit(0, 127, msg.getNoteNumber()));
         ev.velocity = static_cast<uint8_t>(juce::jlimit(1, 127, static_cast<int>(msg.getVelocity())));
