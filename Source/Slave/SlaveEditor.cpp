@@ -73,8 +73,8 @@ void SlaveAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(masterOnline ? juce::Colour(0xff6ef0b4) : juce::Colour(0xfff5b963));
     g.setFont(12.5f);
-    g.drawText(masterOnline ? "SLAVE NODE — Connected to PlasticGen Master"
-                            : "SLAVE NODE — Waiting for PlasticGen Master on an empty track",
+    g.drawText(masterOnline ? "SLAVE NODE \u2014 Connected to PlasticGen Master"
+                            : "SLAVE NODE \u2014 Waiting for PlasticGen Master on an empty track",
                header.reduced(8, 0), juce::Justification::left);
 
     auto telemetryBox = getLocalBounds().reduced(14).withTop(148);
