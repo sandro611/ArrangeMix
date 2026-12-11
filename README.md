@@ -1,8 +1,8 @@
-# ArrangeMix
+# PlasticGen
 
 **Whole-Song Arrangement, Mixing, Mastering & Clip Composer VST3 Suite** built with **C++20** and **JUCE 8**.
 
-ArrangeMix uses a **Master / Slave distributed architecture** across your DAW project so it can analyze **every audio recording and MIDI track simultaneously**, suggest arrangement, mixing, and mastering improvements, **compose full song structures from captured DAW clips**, and apply real-time DSP corrections tailored to your genre and target platform.
+PlasticGen uses a **Master / Slave distributed architecture** across your DAW project so it can analyze **every audio recording and MIDI track simultaneously**, suggest arrangement, mixing, and mastering improvements, **compose full song structures from captured DAW clips**, and apply real-time DSP corrections tailored to your genre and target platform.
 
 ---
 
@@ -10,7 +10,7 @@ ArrangeMix uses a **Master / Slave distributed architecture** across your DAW pr
 
 ```text
 ┌───────────────────────────┐        Shared Memory Bus         ┌───────────────────────────┐
-│   ArrangeMix Slave.vst3   │ ─── Audio, MIDI & Clips ──────▶  │  ArrangeMix Master.vst3   │
+│   PlasticGen Slave.vst3   │ ─── Audio, MIDI & Clips ──────▶  │  PlasticGen Master.vst3   │
 │  (On every DAW channel)   │ ◀── Arrangement & DSP Commands   │  (On 1 empty DAW track)   │
 └───────────────────────────┘                                  └───────────────────────────┘
 ```
@@ -62,7 +62,7 @@ up their DAW track name automatically.
 
 `Source/Common/SharedMemoryBus.h` defines a single fixed-layout
 `SharedSongMemory` struct in a memory-mapped file at
-`<temp>/ArrangeMix_SongBus_v2.bin`. Every process maps the same page, so no
+`<temp>/PlasticGen_SongBus_v3.bin`. Every process maps the same page, so no
 sockets, no ports, no server.
 
 - Owners are strict: a Slave writes **only** its own telemetry and reads
@@ -87,7 +87,7 @@ LICENSE
 ├── build-windows.yml              VST3 build (windows-latest) + release job
 └── codeql.yml                     C++ security & quality scan (Windows)
 Source/
-├── ArrangeMixPlugin.h             shared identity + common includes
+├── PlasticGenPlugin.h             shared identity + common includes
 ├── Common/
 │   ├── MixModels.h                enums, genre profiles, loudness targets
 │   ├── SharedMemoryBus.h          the bus struct + accessor API
@@ -107,8 +107,8 @@ the version CI uses). Windows is the supported target — the plugin formats bui
 is VST3. Either clone the sources with the submodule:
 
 ```bash
-git clone --recurse-submodules <your-repo-url> ArrangeMix
-cd ArrangeMix
+git clone --recurse-submodules <your-repo-url> PlasticGen
+cd PlasticGen
 ```
 
 or point the build at an existing JUCE copy:
@@ -118,18 +118,18 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_PATH=/path/to/JUCE
 cmake --build build --config Release --parallel
 ```
 
-Products land in `build/ArrangeMixMaster_artefacts/` and
-`build/ArrangeMixSlave_artefacts/`. `FORMATS` is set to `VST3`; add
+Products land in `build/PlasticGenMaster_artefacts/` and
+`build/PlasticGenSlave_artefacts/`. `FORMATS` is set to `VST3`; add
 `AU` (macOS) or `AAX` in `CMakeLists.txt` if you need them. Turn on
-`COPY_PLUGIN_AFTER_BUILD` (or pass `-DARRANGEMIX_COPY_PLUGIN=ON`) to have CMake
+`COPY_PLUGIN_AFTER_BUILD` (or pass `-DPLASTICGEN_COPY_PLUGIN=ON`) to have CMake
 install the built plugins into your user plugin folders automatically.
 
 ### CI
 
 Both workflows are **Windows-only**. `.github/workflows/build-windows.yml`
 builds the VST3 pair on `windows-latest` for every push to `main`/`master` and
-every PR, uploads the staged `ArrangeMix Master.vst3` / `ArrangeMix Slave.vst3`
-bundles as `ArrangeMix-VST3-Windows`, and — on a `v*` tag — packages a ZIP and
+every PR, uploads the staged `PlasticGen Master.vst3` / `PlasticGen Slave.vst3`
+bundles as `PlasticGen-VST3-Windows`, and — on a `v*` tag — packages a ZIP and
 publishes a GitHub Release. `.github/workflows/codeql.yml` runs a C++
 security-and-quality scan on a Windows runner weekly and on PRs; note that
 CodeQL does not run on a private repository unless GitHub Advanced Security is
@@ -137,8 +137,8 @@ enabled. Both jobs fetch JUCE themselves when the submodule is absent.
 
 ### Using the plugins
 
-1. Put **ArrangeMix Master** on an empty channel (not on your master).
-2. Put **ArrangeMix Slave** on every channel you want analysed. Leave Role on
+1. Put **PlasticGen Master** on an empty channel (not on your master).
+2. Put **PlasticGen Slave** on every channel you want analysed. Leave Role on
    `Auto` unless a channel is being misread.
 3. Put one more Slave on the DAW master output and set its Mode to
    `Master Bus Output` to unlock analysing and mastering suggestions.
