@@ -344,17 +344,17 @@ juce::File SongComposer::exportSingleSlaveClip(SharedMemoryBus& bus, int slotId,
 
             const auto outFile = destDir.getChildFile(prefix + safeName + ".wav");
             outFile.deleteFile();
-            if (auto stream = outFile.createOutputStream())
+            if (auto out = outFile.createOutputStream())
             {
+                // createWriterFor takes ownership of the stream on success, so
+                // release ours only once a writer exists.
                 juce::WavAudioFormat wavFormat;
-                if (auto writer = wavFormat.createWriterFor(
-                        juce::AudioFormatWriterOptions{}
-                            .withSampleRate(sr)
-                            .withNumChannels(numCh)
-                            .withBitsPerSample(24)))
+                if (auto* writer = wavFormat.createWriterFor(
+                        out.get(), sr, numCh, 24, {}, 0))
                 {
+                    out.release();
                     writer->writeFromAudioSampleBuffer(outBuf, 0, outBuf.getNumSamples());
-                    stream.release();
+                    delete writer;
                     return outFile;
                 }
             }
