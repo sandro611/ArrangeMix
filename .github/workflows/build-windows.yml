@@ -1,4 +1,4 @@
-name: Build ArrangeMix VST3 Suite (Windows)
+name: Build PlasticGen VST3 Suite (Windows)
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
           cmake -B build
           -A x64
           -DCMAKE_BUILD_TYPE=Release
-          -DARRANGEMIX_COPY_PLUGIN=OFF
+          -DPLASTICGEN_COPY_PLUGIN=OFF
 
       - name: Build Master & Slave VST3 Plugins
         run: cmake --build build --config Release --parallel
@@ -42,31 +42,28 @@ jobs:
         run: |
           mkdir -p dist
           found=0
-          for name in "ArrangeMix Master" "ArrangeMix Slave"; do
-            artefact="build/${name// /}_artefacts"
-            for dir in "$artefact/Release/VST3" "$artefact/VST3"; do
-              if [ -d "$dir/$name.vst3" ]; then
-                cp -R "$dir/$name.vst3" dist/
-                found=$((found + 1))
-                break
-              fi
-            done
-          done
+          # Find whatever the build produced rather than guessing folder names.
+          while IFS= read -r -d '' bundle; do
+            cp -R "$bundle" dist/
+            echo "staged: $bundle"
+            found=$((found + 1))
+          done < <(find build -type d -name "*.vst3" -prune -print0)
           if [ "$found" -eq 0 ]; then
             echo "No VST3 bundles were produced"
-            ls -R build | head -200 || true
+            find build -maxdepth 3 -type d | head -50 || true
           fi
+          ls -la dist
 
       - name: Package ZIP for Release
         shell: bash
         run: |
           mkdir -p release-zips
-          powershell -Command "Compress-Archive -Path 'dist/*' -DestinationPath 'release-zips/ArrangeMix-VST3-Windows.zip'"
+          powershell -Command "Compress-Archive -Path 'dist/*' -DestinationPath 'release-zips/PlasticGen-VST3-Windows.zip'"
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ArrangeMix-VST3-Windows
+          name: PlasticGen-VST3-Windows
           path: dist/
           if-no-files-found: warn
 
@@ -96,5 +93,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" release-assets/*.zip \
-            --title "ArrangeMix ${{ github.ref_name }}" \
+            --title "PlasticGen ${{ github.ref_name }}" \
             --generate-notes
