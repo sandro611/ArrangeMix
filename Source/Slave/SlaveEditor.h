@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "SlaveProcessor.h"
-#include "../ArrangeMixPlugin.h"
+#include "../PlasticGenPlugin.h"
 
 class SlaveAudioProcessorEditor : public juce::AudioProcessorEditor,
                                   private juce::Timer
