@@ -76,11 +76,11 @@ private:
     float lastMidiVelAvg = 0.0f;
 
     // ---------------------------------------------------------------------
-    // Clip capture (added: writes the fields SongComposer reads off the bus)
+    // Clip capture: writes the fields SongComposer reads off the bus.
     // Armed by the Master bumping captureAllCommandSeq. While recording, the
     // incoming MIDI is latched into the slot's clipMidi[] and the audio block
-    // is summed and streamed to the slot's clip WAV. When the armed bar count
-    // is reached the writer is closed and the slot is flagged Ready.
+    // is streamed to the slot's clip WAV. When the armed bar count is reached
+    // the writer is closed and the slot is flagged Ready.
     // ---------------------------------------------------------------------
     void resetCaptureState();
     void handleCaptureCommands();
@@ -91,7 +91,8 @@ private:
     int captureBarCount = 4;
     double captureBarsElapsed = 0.0;
     double lastPlayheadPpq = -1.0;
-    double captureStartPpq = -1.0;   // playhead where the take began
+    double captureStartPpq = -1.0;    // playhead where the take began
+    double captureStoppedBars = 0.0;  // length accrued while the transport is halted
     int captureMidiWriteIndex = 0;
     std::unique_ptr<juce::AudioFormatWriter> captureWriter;
     juce::AudioBuffer<float> captureStagingBuffer;
