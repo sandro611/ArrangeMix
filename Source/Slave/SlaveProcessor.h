@@ -87,6 +87,7 @@ private:
     void writeCaptureAudio(const juce::AudioBuffer<float>& buffer);
 
     uint32_t lastCaptureSeqSeen = 0;
+    uint32_t lastRestoreSeqSeen = 0;
     int captureBarCount = 4;
     double captureBarsElapsed = 0.0;
     double lastPlayheadPpq = -1.0;

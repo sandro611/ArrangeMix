@@ -47,9 +47,17 @@ struct SlaveSharedSlot
     // Captured Clip Data (Slave -> Master for Compose & Export)
     std::atomic<int> clipCaptureState { 0 }; // 0=Empty, 1=Armed, 2=Recording, 3=Ready
     std::atomic<int> clipBars { 4 };
+    std::atomic<float> clipBarsCaptured { 0.0f }; // progress of the take in bars
     std::atomic<bool> hasAudioClip { false };
     std::atomic<int> clipMidiCount { 0 };
     std::array<CapturedMidiEvent, kMaxClipMidiEvents> clipMidi {};
+
+    // Previous take, kept so a fresh capture can be undone (Master -> Slave).
+    std::atomic<bool> hasPreviousTake { false };
+    std::atomic<int> previousMidiCount { 0 };
+    std::atomic<int> previousClipBars { 4 };
+    std::array<CapturedMidiEvent, kMaxClipMidiEvents> previousMidi {};
+    std::atomic<uint32_t> restoreTakeSeq { 0 }; // Master bumps to request a restore
 
     // Correction Commands (Master -> Slave)
     std::atomic<float> cmdGainTrimDb { 0.0f };

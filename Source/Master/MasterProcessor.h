@@ -42,6 +42,7 @@ public:
     // Clip capture + compose (added)
     void armCaptureAllSlaves(int bars);
     void composeAndExport(arrangemix::ComposeTemplate tmpl);
+    void restoreLastTakes();
     std::vector<arrangemix::SuggestionItem> getSuggestions() const;
     std::array<float, arrangemix::kMaxSections> getAggregatedTimeline() const;
     int getMaxSectionSeen() const;

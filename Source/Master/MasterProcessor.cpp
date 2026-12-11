@@ -74,7 +74,17 @@ void MasterAudioProcessor::parameterChanged(const juce::String& parameterID, flo
 void MasterAudioProcessor::timerCallback()
 {
     if (auto* mem = bus.getMemory())
+    {
         mem->masterHeartbeatMs.store(juce::Time::currentTimeMillis());
+
+        // Follow the host tempo, so the composer lays sections out at the speed
+        // the project is actually running rather than a fixed 120.
+        if (auto* ph = getPlayHead())
+            if (const auto pos = ph->getPosition())
+                if (const auto bpm = pos->getBpm())
+                    if (*bpm > 1.0)
+                        mem->composePlan.songBpm.store(*bpm);
+    }
 
     bus.pruneStaleSlaves(5000);
 
@@ -438,15 +448,62 @@ void MasterAudioProcessor::armCaptureAllSlaves(int bars)
     if (!mem) return;
 
     mem->captureAllBars.store(juce::jlimit(1, 32, bars));
-    for (auto& s : mem->slaves)
+
+    // Check each Slave for something to record before arming, so a silent
+    // channel is reported rather than quietly exporting nothing.
+    std::vector<arrangemix::SuggestionItem> notes;
+    int armed = 0;
+
+    for (int i = 0; i < arrangemix::kMaxSlaves; ++i)
     {
-        if (s.active.load() == 1)
+        auto& s = mem->slaves[static_cast<size_t>(i)];
+        if (s.active.load() != 1) continue;
+
+        const auto mode = static_cast<arrangemix::SlaveMode>(s.mode.load());
+        const bool hasAudio = s.rmsDb.load() > -95.0f;
+        const bool hasMidi = s.hasSeenMidi.load();
+
+        // A MIDI tap carries no audio by design, so only call it silent if it
+        // has no MIDI either.
+        const bool silent = (mode == arrangemix::SlaveMode::MidiTapPreFX) ? !hasMidi
+                                                                          : (!hasAudio && !hasMidi);
+
+        const juce::String name = bus.getSlaveTrackName(i);
+        if (name.isEmpty()) continue;
+
+        if (silent)
         {
-            s.clipCaptureState.store(1); // Armed
-            s.clipMidiCount.store(0);
-            s.hasAudioClip.store(false);
+            notes.push_back({
+                arrangemix::SuggestionItem::Category::Arrangement,
+                name + ": no signal to capture",
+                mode == arrangemix::SlaveMode::MidiTapPreFX
+                    ? "No MIDI seen on this channel. Check the track is sending MIDI to this plugin."
+                    : "No audio or MIDI seen yet. Play the part before capturing, or check this Slave's Mode."
+            });
+            continue;
         }
+
+        s.clipCaptureState.store(1); // Armed
+        s.clipMidiCount.store(0);
+        s.hasAudioClip.store(false);
+        ++armed;
     }
+
+    if (armed == 0)
+        notes.insert(notes.begin(), {
+            arrangemix::SuggestionItem::Category::Arrangement,
+            "Nothing armed for capture",
+            "No connected Slave had audio or MIDI to record. Run the transport with the parts playing, then capture again."
+        });
+
+    {
+        const juce::ScopedLock sl(analysisLock);
+        for (auto& n : notes)
+            suggestions.insert(suggestions.begin(), n);
+        while (suggestions.size() > 24)
+            suggestions.pop_back();
+    }
+
     mem->captureAllCommandSeq.fetch_add(1); // Slaves see the change and start recording
 }
 
@@ -461,6 +518,34 @@ void MasterAudioProcessor::composeAndExport(arrangemix::ComposeTemplate tmpl)
     lastExportDir = juce::File::getSpecialLocation(juce::File::userDesktopDirectory)
                         .getChildFile("PlasticGen_Export");
     arrangemix::SongComposer::exportAllComposedClips(bus, lastExportDir);
+}
+
+void MasterAudioProcessor::restoreLastTakes()
+{
+    auto* mem = bus.getMemory();
+    if (!mem) return;
+
+    int restored = 0;
+    for (auto& s : mem->slaves)
+    {
+        if (s.active.load() != 1) continue;
+        if (!s.hasPreviousTake.load()) continue;
+        s.restoreTakeSeq.fetch_add(1); // Slaves put the stashed take back
+        s.hasPreviousTake.store(false);
+        ++restored;
+    }
+
+    if (restored > 0)
+    {
+        const juce::ScopedLock sl(analysisLock);
+        suggestions.insert(suggestions.begin(), {
+            arrangemix::SuggestionItem::Category::Arrangement,
+            "Restored previous takes (" + juce::String(restored) + " channels)",
+            "The last capture was put back. Compose & Export will use it."
+        });
+        while (suggestions.size() > 24)
+            suggestions.pop_back();
+    }
 }
 
 juce::AudioProcessorEditor* MasterAudioProcessor::createEditor()

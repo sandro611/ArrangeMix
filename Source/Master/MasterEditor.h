@@ -26,6 +26,7 @@ private:
     juce::TextButton clearTimelineBtn { "Reset Timeline" };
     juce::TextButton captureBtn { "Capture Clips" };
     juce::TextButton composeBtn { "Compose & Export" };
+    juce::TextButton undoCaptureBtn { "Undo Capture" };
     juce::ComboBox templateBox;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> genreAttach;

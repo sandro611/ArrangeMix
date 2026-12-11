@@ -75,8 +75,12 @@ int SharedMemoryBus::claimSlaveSlot(const juce::String& initialName)
             s.highestSectionSeen.store(-1);
             s.clipCaptureState.store(0);
             s.clipBars.store(4);
+            s.clipBarsCaptured.store(0.0f);
             s.hasAudioClip.store(false);
             s.clipMidiCount.store(0);
+            s.hasPreviousTake.store(false);
+            s.previousMidiCount.store(0);
+            s.previousClipBars.store(4);
             for (int sec = 0; sec < kMaxSections; ++sec)
             {
                 s.sectionEnergy[static_cast<size_t>(sec)].store(0.0f);

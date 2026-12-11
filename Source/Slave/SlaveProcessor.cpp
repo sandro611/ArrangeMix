@@ -381,6 +381,24 @@ void SlaveAudioProcessor::handleCaptureCommands()
     if (!mem || slotId < 0) return;
 
     auto& slot = mem->slaves[static_cast<size_t>(slotId)];
+
+    // Undo: the Master asks for the stashed take back.
+    const uint32_t restoreSeq = slot.restoreTakeSeq.load();
+    if (restoreSeq != lastRestoreSeqSeen)
+    {
+        lastRestoreSeqSeen = restoreSeq;
+        if (slot.hasPreviousTake.load())
+        {
+            const int n = juce::jlimit(0, arrangemix::kMaxClipMidiEvents, slot.previousMidiCount.load());
+            for (int e = 0; e < n; ++e)
+                slot.clipMidi[static_cast<size_t>(e)] = slot.previousMidi[static_cast<size_t>(e)];
+            slot.clipMidiCount.store(n);
+            slot.clipBars.store(slot.previousClipBars.load());
+            slot.clipCaptureState.store(n > 0 ? 3 : 0); // Ready if it had material
+            return;
+        }
+    }
+
     const uint32_t seq = mem->captureAllCommandSeq.load();
     if (seq == lastCaptureSeqSeen) return;
 
@@ -392,9 +410,21 @@ void SlaveAudioProcessor::handleCaptureCommands()
     captureStoppedBars = 0.0;
     captureMidiWriteIndex = 0;
 
+    // Keep the take we are about to replace, so the Master can undo this one.
+    const int existing = juce::jlimit(0, arrangemix::kMaxClipMidiEvents, slot.clipMidiCount.load());
+    if (existing > 0)
+    {
+        for (int e = 0; e < existing; ++e)
+            slot.previousMidi[static_cast<size_t>(e)] = slot.clipMidi[static_cast<size_t>(e)];
+        slot.previousMidiCount.store(existing);
+        slot.previousClipBars.store(slot.clipBars.load());
+        slot.hasPreviousTake.store(true);
+    }
+
     slot.clipBars.store(captureBarCount);
     slot.clipMidiCount.store(0);
     slot.hasAudioClip.store(false);
+    slot.clipBarsCaptured.store(0.0f);
     slot.clipCaptureState.store(2); // Recording
 
     captureWriter.reset();
@@ -517,6 +547,8 @@ void SlaveAudioProcessor::writeCaptureAudio(const juce::AudioBuffer<float>& buff
     captureBarsElapsed += beatsAdvanced / 4.0;
     if (!transportRunning)
         captureStoppedBars += beatsAdvanced / 4.0;
+
+    slot.clipBarsCaptured.store(static_cast<float>(captureBarsElapsed));
 
     // Keep the take alive while halted: an empty stretch is written as silence
     // so the audio file stays aligned with the bars the composer lays out.

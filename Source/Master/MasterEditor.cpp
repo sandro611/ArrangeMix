@@ -49,6 +49,12 @@ MasterAudioProcessorEditor::MasterAudioProcessorEditor(MasterAudioProcessor& p)
     templateBox.setSelectedId(2, juce::dontSendNotification);
     addAndMakeVisible(templateBox);
 
+    undoCaptureBtn.onClick = [this] {
+        processor.restoreLastTakes();
+        repaint();
+    };
+    addAndMakeVisible(undoCaptureBtn);
+
     composeBtn.onClick = [this] {
         const int sel = juce::jlimit(0, 2, templateBox.getSelectedId() - 1);
         processor.composeAndExport(static_cast<arrangemix::ComposeTemplate>(sel));
@@ -77,11 +83,13 @@ void MasterAudioProcessorEditor::resized()
     liveAnalyzeBtn.setBounds(secondRow.removeFromLeft(150));
 
     auto thirdRow = area.removeFromTop(30);
-    captureBtn.setBounds(thirdRow.removeFromLeft(140));
+    captureBtn.setBounds(thirdRow.removeFromLeft(130));
     thirdRow.removeFromLeft(8);
-    templateBox.setBounds(thirdRow.removeFromLeft(180));
+    undoCaptureBtn.setBounds(thirdRow.removeFromLeft(120));
     thirdRow.removeFromLeft(8);
-    composeBtn.setBounds(thirdRow.removeFromLeft(160));
+    templateBox.setBounds(thirdRow.removeFromLeft(165));
+    thirdRow.removeFromLeft(8);
+    composeBtn.setBounds(thirdRow.removeFromLeft(155));
 }
 
 void MasterAudioProcessorEditor::paint(juce::Graphics& g)
@@ -127,6 +135,14 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
             if (mode == arrangemix::SlaveMode::MidiTapPreFX) title += " (Pre-FX Tap)";
             if (mode == arrangemix::SlaveMode::MasterBusOutput) title += " (MASTER OUT)";
 
+            const int captureState = s.clipCaptureState.load();
+            const int targetBars = juce::jmax(1, s.clipBars.load());
+            const float capturedBars = s.clipBarsCaptured.load();
+            if (captureState == 1) title += " [ARMED]";
+            else if (captureState == 2) title += " [REC " + juce::String(capturedBars, 1)
+                                              + "/" + juce::String(targetBars) + " bars]";
+            else if (captureState == 3) title += " [CLIP]";
+
             g.setColour(juce::Colours::white);
             g.setFont(13.0f);
             g.drawText(title, card.reduced(8, 2).removeFromTop(18), juce::Justification::left);
@@ -141,7 +157,36 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
 
             g.setColour(juce::Colour(0xff99a8c7));
             g.setFont(11.0f);
-            g.drawText(sub, card.reduced(8, 2).removeFromBottom(16), juce::Justification::left);
+            auto subRow = card.reduced(8, 2).removeFromBottom(16);
+            g.drawText(sub, subRow.removeFromLeft(juce::jmax(40, subRow.getWidth() - 74)),
+                       juce::Justification::left);
+
+            // Level meter: RMS as a filled bar, peak as a marker. The bar sits
+            // at the right of the card so the text keeps its own space.
+            auto meter = subRow.removeFromRight(66).reduced(0, 5);
+            g.setColour(juce::Colour(0xff1a2030));
+            g.fillRoundedRectangle(meter.toFloat(), 2.0f);
+
+            auto levelToX = [&meter](float db)
+            {
+                const float norm = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f);
+                return meter.getX() + norm * meter.getWidth();
+            };
+
+            const float rmsDb = s.rmsDb.load();
+            const float peakDb = s.peakDb.load();
+            if (rmsDb > -95.0f)
+            {
+                auto filled = meter.withRight(levelToX(rmsDb));
+                g.setColour(rmsDb > -6.0f ? juce::Colour(0xfff5a623) : juce::Colour(0xff50e3c2));
+                g.fillRoundedRectangle(filled.toFloat(), 2.0f);
+            }
+            if (peakDb > -95.0f)
+            {
+                const float x = levelToX(peakDb);
+                g.setColour(peakDb > -1.0f ? juce::Colour(0xffff5a5a) : juce::Colour(0xffcbd4e6));
+                g.fillRect(juce::Rectangle<float>(x, meter.getY(), 2.0f, meter.getHeight()));
+            }
         }
     }
 
