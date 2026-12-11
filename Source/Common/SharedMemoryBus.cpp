@@ -8,9 +8,9 @@ namespace arrangemix
 SharedMemoryBus::SharedMemoryBus()
 {
     const auto busFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                             .getChildFile("ArrangeMix_SongBus_v3.bin");
+                             .getChildFile("PlasticGen_SongBus_v3.bin");
 
-    juce::InterProcessLock initLock("ArrangeMix_SharedBus_InitLock_v3");
+    juce::InterProcessLock initLock("PlasticGen_SharedBus_InitLock_v3");
     const juce::InterProcessLock::ScopedLockType sl(initLock);
 
     const int64_t requiredSize = static_cast<int64_t>(sizeof(SharedSongMemory));
@@ -151,7 +151,7 @@ void SharedMemoryBus::clearTimeline()
 juce::File SharedMemoryBus::getClipAudioTempFile(int slotId)
 {
     return juce::File::getSpecialLocation(juce::File::tempDirectory)
-        .getChildFile("ArrangeMix_Clip_Slot_" + juce::String(slotId) + ".wav");
+        .getChildFile("PlasticGen_Clip_Slot_" + juce::String(slotId) + ".wav");
 }
 
 } // namespace arrangemix

@@ -2,24 +2,19 @@ cmake_minimum_required(VERSION 3.22)
 
 project(PlasticGen VERSION 1.0.0 LANGUAGES CXX)
 
-option(PLASTICGEN_COPY_PLUGIN "Install built plugins into the user plugin folders after building" OFF)
-
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Point this at a JUCE checkout (git submodule, or -DJUCE_PATH=/path/to/JUCE)
 if(NOT DEFINED JUCE_PATH)
     set(JUCE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/JUCE")
 endif()
 
-if(NOT EXISTS "${JUCE_PATH}/CMakeLists.txt")
-    message(FATAL_ERROR
-        "JUCE was not found at '${JUCE_PATH}'.\n"
-        "Clone it first:  git clone --depth 1 https://github.com/juce-framework/JUCE.git JUCE\n"
-        "or configure with -DJUCE_PATH=/path/to/JUCE")
-endif()
-
 add_subdirectory(${JUCE_PATH} JUCE)
 
+#==============================================================================
+# Shared code: the lock-free shared-memory song bus
+#==============================================================================
 add_library(PlasticGenCommon STATIC
     Source/Common/SharedMemoryBus.cpp
     Source/Common/SongComposer.cpp
@@ -39,6 +34,9 @@ target_link_libraries(PlasticGenCommon
         juce::juce_recommended_warning_flags
 )
 
+#==============================================================================
+# PlasticGen Master — sits on an empty channel, analyses every connected Slave
+#==============================================================================
 juce_add_plugin(PlasticGenMaster
     COMPANY_NAME              "PlasticGen"
     PLUGIN_MANUFACTURER_CODE  ARMX
@@ -51,7 +49,7 @@ juce_add_plugin(PlasticGenMaster
     NEEDS_MIDI_INPUT          TRUE
     NEEDS_MIDI_OUTPUT         TRUE
     IS_MIDI_EFFECT            FALSE
-    COPY_PLUGIN_AFTER_BUILD   ${PLASTICGEN_COPY_PLUGIN}
+    COPY_PLUGIN_AFTER_BUILD   FALSE
 )
 
 target_sources(PlasticGenMaster PRIVATE
@@ -65,7 +63,6 @@ target_link_libraries(PlasticGenMaster
     PRIVATE
         PlasticGenCommon
         juce::juce_audio_utils
-        juce::juce_audio_formats
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
@@ -75,6 +72,9 @@ target_link_libraries(PlasticGenMaster
 
 juce_generate_juce_header(PlasticGenMaster)
 
+#==============================================================================
+# PlasticGen Slave — one instance per song channel (audio, MIDI or master bus)
+#==============================================================================
 juce_add_plugin(PlasticGenSlave
     COMPANY_NAME              "PlasticGen"
     PLUGIN_MANUFACTURER_CODE  ARMX
@@ -87,7 +87,7 @@ juce_add_plugin(PlasticGenSlave
     NEEDS_MIDI_INPUT          TRUE
     NEEDS_MIDI_OUTPUT         TRUE
     IS_MIDI_EFFECT            FALSE
-    COPY_PLUGIN_AFTER_BUILD   ${PLASTICGEN_COPY_PLUGIN}
+    COPY_PLUGIN_AFTER_BUILD   FALSE
 )
 
 target_sources(PlasticGenSlave PRIVATE
@@ -101,7 +101,6 @@ target_link_libraries(PlasticGenSlave
     PRIVATE
         PlasticGenCommon
         juce::juce_audio_utils
-        juce::juce_audio_formats
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags

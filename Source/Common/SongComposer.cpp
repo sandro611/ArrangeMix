@@ -37,11 +37,11 @@ uint8_t SongComposer::computeMaskForRole(Genre genre, TrackRole role, ComposeSec
         return SectionFlags::Active;
 
     const bool isDanceOrBass =
-        (genre == Genre::Electronic || genre == Genre::Techno || genre == Genre::House
-         || genre == Genre::Trance || genre == Genre::Dubstep || genre == Genre::DrumAndBass
-         || genre == Genre::Electro || genre == Genre::Hardcore);
+        (genre == arrangemix::Genre::Electronic || genre == arrangemix::Genre::Techno || genre == arrangemix::Genre::House
+         || genre == arrangemix::Genre::Trance || genre == arrangemix::Genre::Dubstep || genre == arrangemix::Genre::DrumAndBass
+         || genre == arrangemix::Genre::Electro || genre == arrangemix::Genre::Hardcore);
 
-    const bool isUrban = (genre == Genre::HipHop || genre == Genre::RnB);
+    const bool isUrban = (genre == arrangemix::Genre::HipHop || genre == arrangemix::Genre::RnB);
 
     switch (sec)
     {
@@ -51,7 +51,7 @@ uint8_t SongComposer::computeMaskForRole(Genre genre, TrackRole role, ComposeSec
             {
                 if (role == TrackRole::KickDrums || role == TrackRole::FXAmbience)
                     return SectionFlags::Active | SectionFlags::BuildHPF;
-                if (role == TrackRole::ChordsKeys && genre == Genre::Trance)
+                if (role == TrackRole::ChordsKeys && genre == arrangemix::Genre::Trance)
                     return SectionFlags::Active;
                 return 0;
             }
@@ -344,10 +344,15 @@ juce::File SongComposer::exportSingleSlaveClip(SharedMemoryBus& bus, int slotId,
 
             const auto outFile = destDir.getChildFile(prefix + safeName + ".wav");
             outFile.deleteFile();
-            if (auto out = outFile.createOutputStream())
+            if (std::unique_ptr<juce::OutputStream> stream = outFile.createOutputStream())
             {
                 juce::WavAudioFormat wavFormat;
-                if (auto writer = wavFormat.createWriterFor(out.release(), sr, numCh, 24, {}, 0))
+                if (auto writer = wavFormat.createWriterFor(
+                        stream,
+                        juce::AudioFormatWriterOptions{}
+                            .withSampleRate(sr)
+                            .withNumChannels(numCh)
+                            .withBitsPerSample(24)))
                 {
                     writer->writeFromAudioSampleBuffer(outBuf, 0, outBuf.getNumSamples());
                     return outFile;

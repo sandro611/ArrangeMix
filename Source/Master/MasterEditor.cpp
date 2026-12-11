@@ -1,5 +1,5 @@
 #include "MasterEditor.h"
-#include "../ArrangeMixPlugin.h"
+#include "../PlasticGenPlugin.h"
 
 MasterAudioProcessorEditor::MasterAudioProcessorEditor(MasterAudioProcessor& p)
     : AudioProcessorEditor(&p), processor(p)
@@ -126,7 +126,6 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
             if (s.hasSeenMidi.load()) title += " [MIDI]";
             if (mode == arrangemix::SlaveMode::MidiTapPreFX) title += " (Pre-FX Tap)";
             if (mode == arrangemix::SlaveMode::MasterBusOutput) title += " (MASTER OUT)";
-            if (s.clipCaptureState.load() == 3) title += " [CLIP]";
 
             g.setColour(juce::Colours::white);
             g.setFont(13.0f);
@@ -161,7 +160,7 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
     const auto timeline = processor.getAggregatedTimeline();
     const int maxSec = std::max(7, processor.getMaxSectionSeen());
     float peakE = 0.001f;
-    for (int s = 0; s <= maxSec && s < arrangemix::kMaxSections; ++s)
+    for (int s = 0; s <= maxSec; ++s)
         peakE = std::max(peakE, timeline[static_cast<size_t>(s)]);
 
     const int numDraw = std::min(32, maxSec + 1);
@@ -170,7 +169,7 @@ void MasterAudioProcessorEditor::paint(juce::Graphics& g)
     {
         const float norm = juce::jlimit(0.05f, 1.0f, timeline[static_cast<size_t>(s)] / peakE);
         const float h = barsArea.getHeight() * norm;
-        juce::Rectangle<float> r(barsArea.getX() + static_cast<float>(s) * barW + 2.0f,
+        juce::Rectangle<float> r(barsArea.getX() + s * barW + 2.0f,
                                  barsArea.getBottom() - h,
                                  std::max(4.0f, barW - 4.0f), h);
         g.setColour(juce::Colour(0xff4da6ff));

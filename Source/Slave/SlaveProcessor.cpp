@@ -369,6 +369,7 @@ void SlaveAudioProcessor::resetCaptureState()
     captureBarsElapsed = 0.0;
     lastPlayheadPpq = -1.0;
     captureStartPpq = -1.0;
+    captureStoppedBars = 0.0;
     captureMidiWriteIndex = 0;
     captureStagingBuffer.setSize(2, 4096, false, true, true);
 }
@@ -387,6 +388,7 @@ void SlaveAudioProcessor::handleCaptureCommands()
     captureBarsElapsed = 0.0;
     lastPlayheadPpq = -1.0;
     captureStartPpq = -1.0;
+    captureStoppedBars = 0.0;
     captureMidiWriteIndex = 0;
 
     slot.clipBars.store(captureBarCount);
@@ -470,46 +472,72 @@ void SlaveAudioProcessor::writeCaptureAudio(const juce::AudioBuffer<float>& buff
     auto& slot = mem->slaves[static_cast<size_t>(slotId)];
     if (slot.clipCaptureState.load() != 2) return;
 
-    // Advance the recorded length by playhead time, so capture follows tempo.
+    const int numSamples = buffer.getNumSamples();
+    const int numCh = buffer.getNumChannels();
+
+    // Length advances with the playhead while the transport runs. When it is
+    // halted, wall-clock block time counts instead, so a take still finishes
+    // rather than sitting in Recording forever.
     double beatsAdvanced = 0.0;
+    bool transportRunning = false;
+    double bpm = 120.0;
+
     if (auto* ph = getPlayHead())
     {
         if (const auto pos = ph->getPosition())
         {
+            if (const auto b = pos->getBpm()) bpm = juce::jmax(1.0, *b);
             if (const auto ppq = pos->getPpqPosition())
             {
+                transportRunning = pos->getIsPlaying();
                 if (lastPlayheadPpq >= 0.0 && *ppq > lastPlayheadPpq)
                     beatsAdvanced = *ppq - lastPlayheadPpq;
                 lastPlayheadPpq = *ppq;
             }
+            else
+            {
+                lastPlayheadPpq = -1.0;
+            }
         }
     }
-    captureBarsElapsed += beatsAdvanced / 4.0;
 
-    if (captureWriter != nullptr && beatsAdvanced > 0.0)
+    if (!transportRunning && beatsAdvanced <= 0.0 && numSamples > 0)
+        beatsAdvanced = static_cast<double>(numSamples) / juce::jmax(1.0, currentSampleRate)
+                        * (bpm / 60.0);
+
+    captureBarsElapsed += beatsAdvanced / 4.0;
+    if (!transportRunning)
+        captureStoppedBars += beatsAdvanced / 4.0;
+
+    // Keep the take alive while halted: an empty stretch is written as silence
+    // so the audio file stays aligned with the bars the composer lays out.
+    if (captureWriter != nullptr && numSamples > 0)
     {
-        const int numSamples = buffer.getNumSamples();
-        const int numCh = buffer.getNumChannels();
-        if (numSamples > 0)
+        captureStagingBuffer.setSize(2, numSamples, false, false, true);
+        captureStagingBuffer.clear();
+        if (transportRunning)
         {
-            captureStagingBuffer.setSize(2, numSamples, false, false, true);
-            captureStagingBuffer.clear();
             for (int ch = 0; ch < 2; ++ch)
             {
                 const int src = juce::jmin(ch, numCh - 1);
                 captureStagingBuffer.copyFrom(ch, 0, buffer, src, 0, numSamples);
             }
-            captureWriter->writeFromAudioSampleBuffer(captureStagingBuffer, 0, numSamples);
         }
+        captureWriter->writeFromAudioSampleBuffer(captureStagingBuffer, 0, numSamples);
     }
 
-    if (captureBarsElapsed >= static_cast<double>(captureBarCount))
+    const bool filled = captureBarsElapsed >= static_cast<double>(captureBarCount);
+    // Give up if the transport never ran for most of the take, so the slot does
+    // not stay in Recording indefinitely.
+    const bool abandoned = !filled && captureStoppedBars > static_cast<double>(captureBarCount) * 2.0;
+
+    if (filled || abandoned)
     {
         if (captureWriter != nullptr)
         {
             captureWriter->flush();
             captureWriter.reset();
-            slot.hasAudioClip.store(true);
+            slot.hasAudioClip.store(filled);
         }
         slot.clipCaptureState.store(3); // Ready
     }

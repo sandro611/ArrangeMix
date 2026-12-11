@@ -2,7 +2,7 @@
 #include "MasterEditor.h"
 #include <cmath>
 #include <algorithm>
-#include "../ArrangeMixPlugin.h"
+#include "../PlasticGenPlugin.h"
 #include "Common/SongComposer.h"
 
 MasterAudioProcessor::MasterAudioProcessor()
@@ -254,7 +254,7 @@ void MasterAudioProcessor::runWholeSongAnalysis()
         nextSuggestions.push_back({
             arrangemix::SuggestionItem::Category::Arrangement,
             "Waiting for Slave Plugins",
-            "Insert 'ArrangeMix Slave' on your song's audio, instrument/MIDI, and master channels."
+            "Insert 'PlasticGen Slave' on your song's audio, instrument/MIDI, and master channels."
         });
     }
 
@@ -404,7 +404,7 @@ void MasterAudioProcessor::runWholeSongAnalysis()
         nextSuggestions.push_back({
             arrangemix::SuggestionItem::Category::Mastering,
             "No Master-Bus Slave Connected",
-            "Place an 'ArrangeMix Slave' on your DAW's Master output and set Mode = 'Master Bus Output' for mastering loudness & limiting."
+            "Place an 'PlasticGen Slave' on your DAW's Master output and set Mode = 'Master Bus Output' for mastering loudness & limiting."
         });
     }
 
@@ -459,7 +459,7 @@ void MasterAudioProcessor::composeAndExport(arrangemix::ComposeTemplate tmpl)
     arrangemix::SongComposer::composeWholeSong(bus, genre, tmpl);
 
     lastExportDir = juce::File::getSpecialLocation(juce::File::userDesktopDirectory)
-                        .getChildFile("ArrangeMix_Export");
+                        .getChildFile("PlasticGen_Export");
     arrangemix::SongComposer::exportAllComposedClips(bus, lastExportDir);
 }
 
